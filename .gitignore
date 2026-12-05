@@ -1,5 +1,6 @@
 /node_modules
 /apps
+/lampy
 .env
 /conf/apache2
 docker-compose-*.yml
