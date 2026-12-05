@@ -40,6 +40,15 @@ cd sylius
 
 Edit .env with .env.example
 
+## Git hooks
+
+```sh
+task hooks:install
+```
+
+Active les hooks versionnés dans `.githooks/`
+(pre-commit: `task lint:all`, commit-msg: Conventional Commits).
+
 ## Create apps
 
 ```sh
@@ -49,7 +58,7 @@ task create:apps
 ## Launch
 
 ``` sh
-task sylius:exec
+task exec
 ```
 
 ## Author

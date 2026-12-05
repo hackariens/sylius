@@ -81,7 +81,7 @@ jobs:
         with:
           submodules: recursive
           repository: koromerzhin/lampy
-          ref: '4.4.0'
+          ref: '6.1.1'
           path: lampy
 
       - name: Setup cache
@@ -103,18 +103,18 @@ jobs:
       
       - name: Setup database and infrastructure
         run: |
-          task sylius:copysql
-          cd lampy && task lampy:exec
+          task copysql
+          cd lampy && task exec
       
       - name: Deploy containers
         run: |
-          task sylius:set-env-ids
-          task sylius:getpull-image
-          task sylius:getapacheconf
+          task set-env-ids
+          task getpull-image
+          task getapacheconf
           task create:apps
-          task sylius:install-first
-          task sylius:deploy
-          task sylius:waiting
+          task install-first
+          task deploy
+          task waiting
       
       - name: Run Cypress tests
         uses: cypress-io/github-action@v7.4.4
