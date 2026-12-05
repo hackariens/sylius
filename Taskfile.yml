@@ -74,8 +74,11 @@ tasks:
     desc: "Crée un nouveau projet Sylius dans le dossier apps"
     silent: true
     cmds:
-    - docker run --rm -v $(pwd):/var/www -w /var/www -e COMPOSER_MEMORY_LIMIT=512M --user $(id -u):$(id -g) $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer create-project sylius/sylius-standard apps
-    - rm -rf apps/.git
+    - |
+      if [ ! -d apps ]; then
+        docker run --rm -v $(pwd):/var/www -w /var/www -e COMPOSER_MEMORY_LIMIT=512M --user $(id -u):$(id -g) $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer create-project sylius/sylius-standard apps
+        rm -rf apps/.git
+      fi
 
   getapacheconf:
     desc: "Récupère la configuration Apache depuis l'image Docker"
