@@ -15,7 +15,6 @@ includes:
 
 vars:
   # Variables avec valeurs par défaut depuis .env ou valeurs de fallback
-  PROJECT_NAME: '{{.PROJECT_NAME | default "sylius"}}'
   ENVIRONMENT: '{{.ENVIRONMENT | default "development"}}'
   STACK_NAME: '{{.STACK | default "sylius"}}'
   FOLDERSQL: '{{.FOLDERSQL | default "database_init"}}'
@@ -25,165 +24,6 @@ vars:
   DOCKERCOMPOSEFILE: '{{.DOCKERCOMPOSEFILE | default "docker-compose-lampy.yml"}}'
 
 tasks:
-  default:
-    desc: "Affiche l'aide et les tâches disponibles"
-    silent: true
-    cmds:
-    - echo "🛠️  Collection de Taskfiles pour le développement"
-    - echo ""
-    - echo "Tâches globales disponibles :"
-    - task --list
-    - echo ""
-
-  lint:all:
-    desc: "Exécute tous les linters disponibles"
-    cmds:
-    - task: lint:yml
-      vars:
-        IGNORE_DIR: "taskfiles,apps"
-    - task: lint:md
-      vars:
-        IGNORE_DIR: "taskfiles,apps"
-    - task: lint:action
-    - task: lint:docker
-
-  info:
-    desc: "Affiche les informations du projet avec les variables d'environnement"
-    silent: true
-    cmds:
-    - |
-      export PROJECT_VERSION=$(jq -r .version package.json)
-      echo "🛠️  {{.PROJECT_NAME}} v$PROJECT_VERSION - Collection de Taskfiles"
-      echo "Environnement: {{.ENVIRONMENT}}"
-
-  help:
-    desc: "Affiche l'aide détaillée"
-    aliases: [ h ]
-    silent: true
-    cmds:
-    - task: default
-
-  hooks:install:
-    desc: "Active les hooks Git versionnés (.githooks)"
-    cmds:
-    - git config core.hooksPath .githooks
-    - chmod +x .githooks/*
-    - echo "✅ Hooks Git activés (.githooks)"
-
-  create:apps:
-    desc: "Crée un nouveau projet Sylius dans le dossier apps"
-    silent: true
-    cmds:
-    - |
-      if [ ! -d apps ]; then
-        docker run --rm -v $(pwd):/var/www -w /var/www -e COMPOSER_MEMORY_LIMIT=512M --user $(id -u):$(id -g) $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer create-project sylius/sylius-standard apps
-        rm -rf apps/.git
-      fi
-
-  getapacheconf:
-    desc: "Récupère la configuration Apache depuis l'image Docker"
-    silent: true
-    cmds:
-    - rm -rf ./conf/apache2 || true
-    - mkdir -p ./conf/apache2
-    - task docker:create CONTAINER_NAME=sylius-php IMAGE_NAME=$(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}})
-    - task: docker:getfile
-      vars:
-        CONTAINER_NAME: "sylius-php"
-        FILE_PATH: "/etc/apache2/sites-available/000-default.conf"
-        DEST_PATH: "./conf/apache2/000-default.conf"
-    - task: docker:getfile
-      vars:
-        CONTAINER_NAME: "sylius-php"
-        FILE_PATH: "/etc/apache2/apache2.conf"
-        DEST_PATH: "./conf/apache2/apache2.conf"
-    - docker rm -f sylius-php
-    - task: apache:updateconfig
-      vars:
-        SERVERNAME: "{{.SERVERNAME}}"
-        APACHE_DOCUMENT_ROOT: "/var/www/public"
-
-  copysql:
-    desc: "Copie le fichier SQL de dump dans le dossier sylius"
-    silent: true
-    cmds:
-    - task: utils:file:copy
-      vars:
-        SOURCE_FILE: ./{{.FOLDERSQL}}/{{.FILESQL}}
-        DEST_DIR: "{{.FOLDERLAMPY}}/mariadb_init/"
-        FORCE: true
-
-  getpull-image:
-    desc: "Télécharge les images Docker définies dans le docker-compose.yml"
-    silent: true
-    cmds:
-    - task: docker:images:pull
-      vars:
-        COMPOSE_FILE: "{{.DOCKERCOMPOSEFILE}}"
-
-  deploy:
-    desc: "Déploie les stacks Docker définies dans les fichiers docker-compose"
-    silent: true
-    cmds:
-    - task: docker:stack:deploy
-      vars:
-        COMPOSE_FILE: "{{.DOCKERCOMPOSEFILE}}"
-        STACK_NAME: "{{.STACK_NAME}}"
-
-  install-first:
-    desc: "Installation initiale de Composer et des dépendances"
-    silent: true
-    cmds:
-    - docker run --rm -v $(pwd)/apps:/var/www -w /var/www $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) symfony composer install
-
-  waiting:
-    desc: "Attend que les services soient opérationnels"
-    silent: true
-    cmds:
-    - task: docker:stack:check:containers:ready
-      vars:
-        CONTAINERS: "www"
-        STACK_NAME: "{{.STACK_NAME}}"
-
-  ls:
-    desc: "Liste les stacks et services Docker"
-    silent: true
-    cmds:
-    - task: docker:stack:services
-      vars:
-        STACK_NAME: "{{.STACK_NAME}}"
-
-  exec:
-    desc: "Exécute une commande dans un conteneur en cours d'exécution"
-    silent: true
-    cmds:
-    - task: set-env-ids
-    - task: copysql
-    - task: getpull-image
-    - task -d "{{.FOLDERLAMPY}}" sql FILE="mariadb_init/{{.FILESQL}}"
-    - task: create:apps
-    - task: getapacheconf
-    - task: deploy
-    - task: waiting
-    - task: ls
-
-  download-phar:
-    desc: "Télécharger les différents fichiers phar"
-    silent: true
-    cmds:
-    - task: download:php:tools
-      vars:
-        TOOLS_DIR: ./../apps
-
-  shell:
-    desc: "Ouvre un shell shell dans le conteneur www"
-    silent: true
-    cmds:
-    - task: docker:stack:shell
-      vars:
-        STACK_NAME: "{{.PROJECT_NAME}}"
-        SERVICE_NAME: "www"
-
   cmd:
     desc: "Affiche les informations Symfony"
     silent: true
@@ -192,7 +32,7 @@ tasks:
     cmds:
     - task: docker:stack:exec
       vars:
-        STACK_NAME: "{{.PROJECT_NAME}}"
+        STACK_NAME: "{{.STACK_NAME}}"
         SERVICE_NAME: "www"
         COMMAND: "{{.COMMAND}}"
         INTERACTIVE: "{{.INTERACTIVE}}"
@@ -222,6 +62,22 @@ tasks:
     - task: composer:exec
       vars:
         CMD: "install"
+
+  composer:install:dev:
+    desc: "Installe les dépendances Composer pour le développement"
+    silent: true
+    cmds:
+    - task: composer:exec
+      vars:
+        CMD: "install --no-progress --prefer-dist --optimize-autoloader"
+
+  composer:install:prod:
+    desc: "Installe les dépendances Composer pour la production"
+    silent: true
+    cmds:
+    - task: composer:exec
+      vars:
+        CMD: "install --no-progress --prefer-dist --optimize-autoloader --no-dev"
 
   composer:outdated:
     desc: "Affiche les dépendances obsolètes"
@@ -255,21 +111,66 @@ tasks:
       vars:
         CMD: "validate"
 
-  composer:install:dev:
-    desc: "Installe les dépendances Composer pour le développement"
+  copysql:
+    desc: "Copie le fichier SQL de dump dans le dossier sylius"
     silent: true
     cmds:
-    - task: composer:exec
+    - task: utils:file:copy
       vars:
-        CMD: "install --no-progress --prefer-dist --optimize-autoloader"
+        SOURCE_FILE: ./{{.FOLDERSQL}}/{{.FILESQL}}
+        DEST_DIR: "{{.FOLDERLAMPY}}/mariadb_init/"
+        FORCE: true
 
-  composer:install:prod:
-    desc: "Installe les dépendances Composer pour la production"
+  create:apps:
+    desc: "Crée un nouveau projet Sylius dans le dossier apps"
     silent: true
     cmds:
-    - task: composer:exec
+    - |
+      if [ ! -d apps ]; then
+        docker run --rm -v $(pwd):/var/www -w /var/www -e COMPOSER_MEMORY_LIMIT=512M --user $(id -u):$(id -g) $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) composer create-project sylius/sylius-standard apps
+        rm -rf apps/.git
+      fi
+
+  default:
+    desc: "Affiche l'aide et les tâches disponibles"
+    silent: true
+    cmds:
+    - echo "🛠️  Collection de Taskfiles pour le développement"
+    - echo ""
+    - echo "Tâches globales disponibles :"
+    - task --list
+    - echo ""
+
+  deploy:
+    desc: "Déploie les stacks Docker définies dans les fichiers docker-compose"
+    silent: true
+    cmds:
+    - task: docker:stack:deploy
       vars:
-        CMD: "install --no-progress --prefer-dist --optimize-autoloader --no-dev"
+        COMPOSE_FILE: "{{.DOCKERCOMPOSEFILE}}"
+        STACK_NAME: "{{.STACK_NAME}}"
+
+  download-phar:
+    desc: "Télécharger les différents fichiers phar"
+    silent: true
+    cmds:
+    - task: download:php:tools
+      vars:
+        TOOLS_DIR: ./../apps
+
+  exec:
+    desc: "Exécute une commande dans un conteneur en cours d'exécution"
+    silent: true
+    cmds:
+    - task: set-env-ids
+    - task: copysql
+    - task: getpull-image
+    - task -d "{{.FOLDERLAMPY}}" sql FILE="mariadb_init/{{.FILESQL}}"
+    - task: create:apps
+    - task: getapacheconf
+    - task: deploy
+    - task: waiting
+    - task: ls
 
   fix-permissions:
     desc: "Corrige les permissions des fichiers Sylius (utilisation manuelle si nécessaire)"
@@ -278,6 +179,93 @@ tasks:
     - chmod -R 755 ./apps
     - chmod -R 777 ./apps/var
     - chmod -R 777 ./apps/public/media
+
+  getapacheconf:
+    desc: "Récupère la configuration Apache depuis l'image Docker"
+    silent: true
+    cmds:
+    - rm -rf ./conf/apache2 || true
+    - mkdir -p ./conf/apache2
+    - task docker:create CONTAINER_NAME=sylius-php IMAGE_NAME=$(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}})
+    - task: docker:getfile
+      vars:
+        CONTAINER_NAME: "sylius-php"
+        FILE_PATH: "/etc/apache2/sites-available/000-default.conf"
+        DEST_PATH: "./conf/apache2/000-default.conf"
+    - task: docker:getfile
+      vars:
+        CONTAINER_NAME: "sylius-php"
+        FILE_PATH: "/etc/apache2/apache2.conf"
+        DEST_PATH: "./conf/apache2/apache2.conf"
+    - docker rm -f sylius-php
+    - task: apache:updateconfig
+      vars:
+        SERVERNAME: "{{.SERVERNAME}}"
+        APACHE_DOCUMENT_ROOT: "/var/www/public"
+
+  getpull-image:
+    desc: "Télécharge les images Docker définies dans le docker-compose.yml"
+    silent: true
+    cmds:
+    - task: docker:images:pull
+      vars:
+        COMPOSE_FILE: "{{.DOCKERCOMPOSEFILE}}"
+
+  help:
+    desc: "Affiche l'aide détaillée"
+    aliases: [ h ]
+    silent: true
+    cmds:
+    - task: default
+
+  hooks:install:
+    desc: "Active les hooks Git versionnés (.githooks)"
+    cmds:
+    - git config core.hooksPath .githooks
+    - chmod +x .githooks/*
+    - echo "✅ Hooks Git activés (.githooks)"
+
+  info:
+    desc: "Affiche les informations du projet avec les variables d'environnement"
+    silent: true
+    cmds:
+    - |
+      export PROJECT_VERSION=$(jq -r .version package.json)
+      echo "🛠️  {{.STACK_NAME}} v$PROJECT_VERSION - Collection de Taskfiles"
+      echo "Environnement: {{.ENVIRONMENT}}"
+
+  install-first:
+    desc: "Installation initiale de Composer et des dépendances"
+    silent: true
+    cmds:
+    - docker run --rm -v $(pwd)/apps:/var/www -w /var/www $(awk '/www:/ {f=1} f && /image:/ {print $2; exit}' {{.DOCKERCOMPOSEFILE}}) symfony composer install
+
+  lint:all:
+    desc: "Exécute tous les linters disponibles"
+    cmds:
+    - task: lint:yml
+      vars:
+        IGNORE_DIR: "taskfiles,apps"
+    - task: lint:md
+      vars:
+        IGNORE_DIR: "taskfiles,apps"
+    - task: lint:action
+    - task: lint:docker
+
+  ls:
+    desc: "Liste les stacks et services Docker"
+    silent: true
+    cmds:
+    - task: docker:stack:services
+      vars:
+        STACK_NAME: "{{.STACK_NAME}}"
+
+  remove:
+    desc: "Remove stack {{.STACK_NAME}}"
+    cmds:
+    - task: docker:stack:remove
+      vars:
+        STACK_NAME: "{{.STACK_NAME}}"
 
   set-env-ids:
     desc: "Met à jour les UID/GID dans le fichier .env"
@@ -296,9 +284,20 @@ tasks:
         sed -i "s/GID=.*/GID=$(id -g)/" .env
       fi
 
-  remove:
-    desc: "Remove stack {{.PROJECT_NAME}}"
+  shell:
+    desc: "Ouvre un shell shell dans le conteneur www"
+    silent: true
     cmds:
-    - task: docker:stack:remove
+    - task: docker:stack:shell
       vars:
-        STACK_NAME: "{{.PROJECT_NAME}}"
+        STACK_NAME: "{{.STACK_NAME}}"
+        SERVICE_NAME: "www"
+
+  waiting:
+    desc: "Attend que les services soient opérationnels"
+    silent: true
+    cmds:
+    - task: docker:stack:check:containers:ready
+      vars:
+        CONTAINERS: "www"
+        STACK_NAME: "{{.STACK_NAME}}"
